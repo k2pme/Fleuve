@@ -285,9 +285,21 @@ async function remember(tabId, media) {
   const list = (store[key] || []).filter((m) => m.url !== media.url);
   list.unshift({ ...media, at: Date.now() });
   list.length = Math.min(list.length, 30);
+  // L'onglet a pu être fermé entre-temps (page fermée pendant le chargement du
+  // flux, onglet de préchargement) : on ne garde rien et on ne touche pas au badge.
+  if (!(await tabExists(tabId))) return;
   await chrome.storage.session.set({ [key]: list });
-  chrome.action.setBadgeBackgroundColor({ tabId, color: "#1b6fd8" });
-  chrome.action.setBadgeText({ tabId, text: String(list.length) });
+  chrome.action.setBadgeBackgroundColor({ tabId, color: "#1b6fd8" }).catch(() => {});
+  chrome.action.setBadgeText({ tabId, text: String(list.length) }).catch(() => {});
+}
+
+async function tabExists(tabId) {
+  try {
+    await chrome.tabs.get(tabId);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`tab:${tabId}`));
@@ -295,6 +307,6 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   // Nouvelle page : on oublie les médias de l'ancienne.
   if (change.status === "loading" && change.url) {
     chrome.storage.session.remove(`tab:${tabId}`);
-    chrome.action.setBadgeText({ tabId, text: "" });
+    chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
   }
 });
